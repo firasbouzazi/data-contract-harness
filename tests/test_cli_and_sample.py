@@ -81,3 +81,16 @@ def test_sample_data_follows_the_contract(make_contract, tmp_path):
     path = write_sample(contract, tmp_path, keys=5)
     assert path == tmp_path / "orders" / "part-00000.json"
     assert all(json.loads(line) for line in path.read_text().splitlines())
+
+
+def test_planner_outage_has_its_own_exit_code(repo, monkeypatch, capsys):
+    from harness.planners import openai_compat
+    from harness.planners.agent import AgentPlanningError
+
+    def unavailable(contract, catalog, client=None, model=None):
+        raise AgentPlanningError("gemini-3.8-flash request failed: 503 high demand")
+
+    monkeypatch.setattr(openai_compat, "plan_with_openai_compatible", unavailable)
+    assert main(["--root", str(repo), "plan", "--planner", "openai"]) == 3
+    assert "PLANNER UNAVAILABLE" in capsys.readouterr().err
+    assert main(["--root", str(repo), "plan", "--planner", "rules"]) == 0

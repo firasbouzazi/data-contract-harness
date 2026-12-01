@@ -235,9 +235,20 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# Exit code when the planner model could not produce a plan (outage, rate limit, refusal), as opposed to
+# an invalid or infeasible contract (exit code 1). CI falls back to the rules planner only on this code.
+EXIT_PLANNER_UNAVAILABLE = 3
+
+
 def main(argv: list[str] | None = None) -> int:
+    from harness.planners.agent import AgentPlanningError
+
     args = build_parser().parse_args(argv)
-    return args.func(args, _Paths(args.root))
+    try:
+        return args.func(args, _Paths(args.root))
+    except AgentPlanningError as e:
+        print(f"PLANNER UNAVAILABLE: {e}", file=sys.stderr)
+        return EXIT_PLANNER_UNAVAILABLE
 
 
 if __name__ == "__main__":

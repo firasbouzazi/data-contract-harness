@@ -40,6 +40,11 @@ The agent adds judgement among feasible blocks, a reason per choice that reviewe
 and concrete contract fixes when a constraint can't be met. A choice that differs from the
 catalog default is flagged in the PR report. `--planner rules` picks the defaults without a model.
 
+The model is pluggable: `--planner claude` uses the Anthropic API, `--planner openai` uses any
+OpenAI-compatible API (Gemini, Groq, OpenRouter, Databricks Model Serving) configured with
+`PLANNER_BASE_URL`, `PLANNER_MODEL` and `PLANNER_API_KEY`. CI defaults to Gemini
+(`gemini-flash-latest`) and falls back to `rules` when no key is set.
+
 ## How it adapts to constraints
 
 The same `orders` contract with different constraints (all covered in `tests/test_planning.py`):
@@ -90,10 +95,12 @@ these semantic rules are checked:
 ## Local usage
 
 ```bash
-uv sync --extra dev --extra agent
+uv sync --extra dev --extra openai
 uv run harness validate                  # contracts only
-uv run harness build --planner rules     # plan + check + render, no model call
-uv run harness build                     # agent planner (needs ANTHROPIC_API_KEY or `ant auth login`)
+uv run harness build                     # plan + check + render with catalog defaults, no model call
+export PLANNER_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+export PLANNER_MODEL=gemini-flash-latest PLANNER_API_KEY=<your Gemini key>
+uv run harness build --planner openai --force   # re-plan with the model
 uv run harness report                    # the markdown posted on PRs
 uv run pytest -q
 ```
@@ -112,7 +119,8 @@ Repository configuration:
 - variable `DATABRICKS_HOST`
 - secrets `DATABRICKS_TEST_CLIENT_ID`/`_SECRET` and `DATABRICKS_PROD_CLIENT_ID`/`_SECRET`
   (OAuth service principals; only the prod one can write to the prod catalog)
-- secret `ANTHROPIC_API_KEY`
+- secret `GEMINI_API_KEY` (from https://aistudio.google.com); optional variables `PLANNER_MODEL`
+  and `PLANNER_BASE_URL` to pin a model or switch provider
 - a `production` GitHub environment (add required reviewers if you want a gate beyond the merge)
 
 Workspace prerequisites: catalog `harness_test` with a volume at

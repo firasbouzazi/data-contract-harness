@@ -1,0 +1,120 @@
+"""Agent planner for any OpenAI-compatible chat API: Gemini, Groq, OpenRouter, Databricks Model Serving.
+
+Same contract as the Claude planner: the model only gets the four harness tools, every selection
+is checked by PlanBuilder, and the loop ends only when finalize_plan passes the validators.
+
+Configuration (environment variables):
+
+* ``PLANNER_BASE_URL`` - e.g. ``https://generativelanguage.googleapis.com/v1beta/openai/`` for Gemini
+* ``PLANNER_MODEL``    - e.g. ``gemini-flash-latest``
+* ``PLANNER_API_KEY``  - the provider's API key
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+from harness.catalog import Catalog
+from harness.contract import Contract
+from harness.plan import Plan, PlanBuilder
+from harness.planners.agent import (
+    MAX_TURNS,
+    SYSTEM_PROMPT,
+    AgentPlanningError,
+    _tool_definitions,
+    _ToolExecutor,
+)
+
+ENV_BASE_URL = "PLANNER_BASE_URL"
+ENV_MODEL = "PLANNER_MODEL"
+ENV_API_KEY = "PLANNER_API_KEY"
+
+
+def _openai_tools(required_stages: list[str], block_names: list[str]) -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": tool["name"],
+                "description": tool["description"],
+                "parameters": tool["input_schema"],
+            },
+        }
+        for tool in _tool_definitions(required_stages, block_names)
+    ]
+
+
+def _as_dict(message: Any) -> dict[str, Any]:
+    # model_dump keeps provider extras (e.g. Gemini thought signatures on tool calls), which must be
+    # sent back unchanged on the next turn.
+    if hasattr(message, "model_dump"):
+        return message.model_dump(exclude_none=True)
+    return dict(message)
+
+
+def read_config() -> tuple[str, str, str]:
+    values = {name: os.environ.get(name, "").strip() for name in (ENV_BASE_URL, ENV_MODEL, ENV_API_KEY)}
+    missing = [name for name, value in values.items() if not value]
+    if missing:
+        raise AgentPlanningError(f"openai planner needs environment variables: {', '.join(missing)}")
+    return values[ENV_BASE_URL], values[ENV_MODEL], values[ENV_API_KEY]
+
+
+def plan_with_openai_compatible(
+    contract: Contract, catalog: Catalog, client: Any = None, model: str | None = None
+) -> Plan:
+    """Run the agent loop over the chat completions API. ``client`` is injectable for tests."""
+    if client is None:
+        from openai import OpenAI  # optional dependency: pip install 'data-contract-harness[openai]'
+
+        base_url, model, api_key = read_config()
+        client = OpenAI(base_url=base_url, api_key=api_key)
+    if not model:
+        raise AgentPlanningError("a model name is required")
+
+    builder = PlanBuilder(contract, catalog, planner=f"agent:{model}")
+    executor = _ToolExecutor(builder)
+    block_names = sorted(catalog.blocks)
+    tools = _openai_tools(builder.required_stages, block_names)
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": (
+                f"Contract (normalized):\n{json.dumps(contract.to_dict(), indent=1)}\n\n"
+                f"Required stages, in order: {', '.join(builder.required_stages)}"
+            ),
+        },
+    ]
+
+    for _ in range(MAX_TURNS):
+        response = client.chat.completions.create(model=model, messages=messages, tools=tools)
+        choice = response.choices[0]
+        if choice.finish_reason == "length":
+            raise AgentPlanningError("model response hit the token limit")
+        if choice.finish_reason == "content_filter":
+            raise AgentPlanningError("model response was blocked by the provider's content filter")
+        message = choice.message
+        messages.append(_as_dict(message))
+
+        tool_calls = message.tool_calls or []
+        if not tool_calls:
+            if executor.finalized:
+                return builder.plan
+            messages.append({"role": "user", "content": "The plan is not finalized yet. Call finalize_plan."})
+            continue
+
+        for call in tool_calls:
+            try:
+                args = json.loads(call.function.arguments or "{}")
+                if not isinstance(args, dict):
+                    raise ValueError("arguments must be a JSON object")
+            except ValueError as e:
+                text = f"error: invalid JSON arguments: {e}"
+            else:
+                text, _ = executor.run(call.function.name, args)
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": text})
+
+    raise AgentPlanningError(f"agent did not finalize a plan within {MAX_TURNS} turns")

@@ -54,10 +54,14 @@ def _plan_one(contract: Contract, catalog: Catalog, layout: _Paths, planner: str
         return existing
     if frozen:
         raise SystemExit(f"{contract.name}: plan lock is missing or stale and --frozen is set")
-    if planner == "agent":
+    if planner == "claude":
         from harness.planners.agent import plan_with_agent
 
         plan = plan_with_agent(contract, catalog)
+    elif planner == "openai":
+        from harness.planners.openai_compat import plan_with_openai_compatible
+
+        plan = plan_with_openai_compatible(contract, catalog)
     else:
         plan = plan_with_rules(contract, catalog)
     path = write_lock(layout.plans, contract, plan)
@@ -207,7 +211,13 @@ def build_parser() -> argparse.ArgumentParser:
         ("build", cmd_build, "plan+check+render"),
     ):
         p = add(name, func, text)
-        p.add_argument("--planner", choices=("agent", "rules"), default="agent")
+        p.add_argument(
+            "--planner",
+            choices=("rules", "claude", "openai"),
+            default="rules",
+            help="rules: catalog defaults, no model; claude: Anthropic API; "
+            "openai: any OpenAI-compatible API (Gemini, Groq, ...) configured by PLANNER_* env vars",
+        )
         p.add_argument("--force", action="store_true", help="re-plan even if the lock is current")
         p.add_argument("--frozen", action="store_true", help="fail instead of re-planning a stale lock")
         if name == "build":

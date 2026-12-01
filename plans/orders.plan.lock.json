@@ -1,7 +1,7 @@
 {
   "contract": "orders",
   "contract_sha256": "02785659d5efd360185f29f8ab26fd8595f5e676ae6393d6aa80987221b08e0f",
-  "catalog_sha256": "6b3a72be914cff82322b7c8c0676fc9c1e6fe6e67046c08df278b0e73d9e6b3d",
+  "catalog_sha256": "d11b656c7852aed99aa6b2d8240a79571d4077bd64878bd1d8729ef0fc931286",
   "harness_version": "0.1.0",
   "planner": "rules",
   "selections": {

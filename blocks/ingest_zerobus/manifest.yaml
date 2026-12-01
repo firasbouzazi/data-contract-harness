@@ -1,0 +1,19 @@
+name: ingest_zerobus
+stage: ingest
+version: 1
+description: >
+  Producers push records directly into a bronze Delta table with Zerobus Ingest (no message bus).
+  A setup task creates the bronze table from the contract schema before the pipeline runs.
+supports:
+  source_kinds: [event_push]
+  formats: [json, proto]
+  min_latency_seconds: 5
+maturity: stable
+managed: true
+cost_tier: 2
+notes: >
+  Producers write with the Zerobus Ingest SDK to the bronze table named in the PR report; grant the
+  producer service principal MODIFY on that table. Test runs need synthetic events pushed by CI.
+files: [setup.py]
+job_tasks:
+  - {key: setup_bronze, phase: before_pipeline, python_file: setup.py}

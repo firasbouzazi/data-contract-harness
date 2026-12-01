@@ -1,0 +1,29 @@
+# Tear down the PR's test target when the PR closes.
+name: pr-cleanup
+on:
+  pull_request:
+    types: [closed]
+    paths: [contracts/**, blocks/**, harness/**, plans/**]
+
+jobs:
+  destroy-test-target:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_TEST_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_TEST_CLIENT_SECRET }}
+      SCHEMA_PREFIX: pr_${{ github.event.pull_request.number }}_
+      TEST_SOURCE_ROOT: /Volumes/harness_test/landing/files/pr_${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: databricks/setup-cli@main  # pin to a release tag in production use
+      - name: Destroy test resources
+        working-directory: bundle
+        run: >-
+          databricks bundle destroy -t test --auto-approve
+          --var="schema_prefix=$SCHEMA_PREFIX" --var="source_override_root=$TEST_SOURCE_ROOT"
+      - name: Remove synthetic data
+        run: databricks fs rm -r "dbfs:$TEST_SOURCE_ROOT" || true

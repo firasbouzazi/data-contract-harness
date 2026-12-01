@@ -1,0 +1,1 @@
+{% if col.mask == "keyed_hash" %}keyed_hash(F.col("{{ col.name }}").cast("string")).alias("{{ col.name }}"){% else %}F.lit(None).cast("{{ col.spark_type }}").alias("{{ col.name }}"){% endif %}

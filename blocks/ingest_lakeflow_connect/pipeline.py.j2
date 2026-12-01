@@ -1,0 +1,12 @@
+# --- ingest: ingest_lakeflow_connect v1 ----------------------------------------------------
+# The Lakeflow Connect pipeline keeps BRONZE as a replica of {{ c.source.system }}.{{ c.source.object }};
+# silver consumes its change data feed (inserts and update post-images).
+BRONZE = table_name("bronze", "{{ c.target.table_name }}")
+
+
+def read_bronze():
+    return (
+        spark.readStream.option("readChangeFeed", "true")
+        .table(BRONZE)
+        .where(F.col("_change_type").isin("insert", "update_postimage"))
+    )

@@ -1,0 +1,13 @@
+# --- transform: transform_auto_cdc_scd1 v1 -------------------------------------------------
+dp.create_streaming_table(
+    name=SILVER,
+    comment="{{ n }}: latest row per key (contract {{ n }}).",
+    table_properties=TABLE_PROPERTIES,
+)
+dp.create_auto_cdc_flow(
+    target=SILVER,
+    source="{{ n }}_prepared",
+    keys={{ c.target.primary_keys | list | py }},
+    sequence_by=F.col("{{ c.target.sequence_by }}"),
+    stored_as_scd_type=1,
+)

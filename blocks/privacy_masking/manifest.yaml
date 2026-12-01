@@ -1,0 +1,18 @@
+name: privacy_masking
+stage: privacy
+version: 1
+description: >
+  Mask PII before it lands in silver: keyed_hash is HMAC-SHA256 with a key from a secret scope
+  (joinable, not reversible), redact stores NULL. A governance task tags PII columns and the table
+  in Unity Catalog.
+supports:
+  masks: [keyed_hash, redact]
+maturity: stable
+managed: true
+cost_tier: 1
+notes: >
+  The HMAC key lives in the secret scope named by the bundle variable pii_secret_scope under key
+  pii_hash_key. Rotating it changes every hash, so treat rotation as a full refresh.
+files: [governance.py]
+job_tasks:
+  - {key: governance, phase: after_pipeline, python_file: governance.py}

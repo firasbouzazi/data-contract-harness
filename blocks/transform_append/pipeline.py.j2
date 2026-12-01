@@ -1,0 +1,4 @@
+# --- transform: transform_append v1 --------------------------------------------------------
+@dp.table(name=SILVER, comment="{{ n }}: append-only events (contract {{ n }}).", table_properties=TABLE_PROPERTIES)
+def {{ n }}_silver():
+    return spark.readStream.table("{{ n }}_prepared")

@@ -1,0 +1,12 @@
+name: transform_auto_cdc_scd2
+stage: transform
+version: 1
+description: >
+  AUTO CDC flow into the silver streaming table, keyed by primary_keys, ordered by sequence_by,
+  stored as SCD type 2 (__START_AT/__END_AT history columns).
+supports:
+  scd: [type_2]
+  cdc: [true, false]
+maturity: stable
+managed: true
+cost_tier: 1

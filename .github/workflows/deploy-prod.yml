@@ -1,0 +1,34 @@
+# Deploy to production after merge. No AI runs here: locks must already be current (--frozen),
+# and the committed bundle must be exactly what the harness renders from them.
+name: deploy-prod
+on:
+  push:
+    branches: [main]
+    paths: [contracts/**, blocks/**, harness/**, plans/**, bundle/**]
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production  # add required reviewers on this GitHub environment if you want a gate
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_PROD_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_PROD_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run harness validate
+      - run: uv run harness plan --frozen
+      - run: uv run harness check
+      - run: uv run harness render --check
+      - uses: databricks/setup-cli@main  # pin to a release tag in production use
+      - name: Validate and deploy
+        working-directory: bundle
+        run: |
+          databricks bundle validate -t prod
+          databricks bundle deploy -t prod

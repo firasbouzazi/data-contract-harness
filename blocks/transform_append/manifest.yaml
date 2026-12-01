@@ -1,0 +1,10 @@
+name: transform_append
+stage: transform
+version: 1
+description: Append-only silver streaming table for immutable events (no keys, no history).
+supports:
+  scd: [none]
+  cdc: [false]
+maturity: stable
+managed: true
+cost_tier: 1

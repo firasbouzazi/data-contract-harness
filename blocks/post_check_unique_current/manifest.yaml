@@ -1,0 +1,15 @@
+name: post_check_unique_current
+stage: post_check
+version: 1
+description: >
+  Job task after the pipeline that fails the run if any key has more than one current row
+  (__END_AT IS NULL) in an SCD type 2 table.
+supports:
+  rules: [unique_current]
+  scd: [type_2]
+maturity: stable
+managed: true
+cost_tier: 1
+files: [post_checks.py]
+job_tasks:
+  - {key: post_checks, phase: after_pipeline, python_file: post_checks.py}

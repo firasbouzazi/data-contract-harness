@@ -1,0 +1,22 @@
+# Unit tests and lint for the harness itself. No Databricks or Claude credentials needed.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra dev --extra agent
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+      - name: Locks and bundle match the contracts (main only; PRs are updated by contract-pr)
+        if: github.event_name == 'push'
+        run: |
+          uv run harness plan --frozen
+          uv run harness render --check

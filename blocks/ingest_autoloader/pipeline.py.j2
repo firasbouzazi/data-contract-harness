@@ -1,0 +1,26 @@
+# --- ingest: ingest_autoloader v1 ----------------------------------------------------------
+_SOURCE_OVERRIDE = spark.conf.get("harness.source_override_root", "")
+SOURCE_LOCATION = (
+    f"{_SOURCE_OVERRIDE.rstrip('/')}/{{ n }}/" if _SOURCE_OVERRIDE else "{{ c.source.location }}"
+)
+BRONZE = table_name("bronze", "{{ c.target.table_name }}")
+
+
+@dp.table(name=BRONZE, comment="Raw {{ n }} files ingested by Auto Loader (contract {{ n }}).")
+def {{ n }}_bronze():
+    return (
+        spark.readStream.format("cloudFiles")
+        .option("cloudFiles.format", "{{ c.source.format }}")
+        .option("cloudFiles.schemaHints", "{{ schema_hints }}")
+        .option("cloudFiles.schemaEvolutionMode", "rescue")
+        .load(SOURCE_LOCATION)
+        .select(
+            "*",
+            F.col("_metadata.file_path").alias("_source_file"),
+            F.current_timestamp().alias("_ingested_at"),
+        )
+    )
+
+
+def read_bronze():
+    return spark.readStream.table(BRONZE)

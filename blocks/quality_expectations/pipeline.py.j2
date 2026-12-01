@@ -1,0 +1,6 @@
+# --- quality: quality_expectations v1 ------------------------------------------------------
+EXPECTATIONS = {
+{% for name, expr in expectations %}
+    "{{ name }}": {{ expr | py }},
+{% endfor %}
+}

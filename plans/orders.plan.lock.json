@@ -1,0 +1,46 @@
+{
+  "contract": "orders",
+  "contract_sha256": "02785659d5efd360185f29f8ab26fd8595f5e676ae6393d6aa80987221b08e0f",
+  "catalog_sha256": "6b3a72be914cff82322b7c8c0676fc9c1e6fe6e67046c08df278b0e73d9e6b3d",
+  "harness_version": "0.1.0",
+  "planner": "rules",
+  "selections": {
+    "ingest": {
+      "block": "ingest_autoloader",
+      "version": 1,
+      "reason": "catalog default (top-ranked feasible block)",
+      "is_default": true
+    },
+    "orchestrate": {
+      "block": "orchestrate_triggered_job",
+      "version": 1,
+      "reason": "catalog default (top-ranked feasible block)",
+      "is_default": true
+    },
+    "post_check": {
+      "block": "post_check_unique_current",
+      "version": 1,
+      "reason": "catalog default (top-ranked feasible block)",
+      "is_default": true
+    },
+    "privacy": {
+      "block": "privacy_masking",
+      "version": 1,
+      "reason": "catalog default (top-ranked feasible block)",
+      "is_default": true
+    },
+    "quality": {
+      "block": "quality_expectations",
+      "version": 1,
+      "reason": "catalog default (top-ranked feasible block)",
+      "is_default": true
+    },
+    "transform": {
+      "block": "transform_auto_cdc_scd2",
+      "version": 1,
+      "reason": "catalog default (top-ranked feasible block)",
+      "is_default": true
+    }
+  },
+  "infeasible": []
+}

@@ -1,0 +1,18 @@
+name: ingest_lakeflow_connect
+stage: ingest
+version: 1
+description: >
+  Managed Lakeflow Connect ingestion from a SaaS application or database into a bronze replica
+  table; the silver stage reads the replica's change data feed.
+supports:
+  source_kinds: [saas, database]
+  systems: [salesforce, servicenow, workday, sql_server]
+  min_latency_seconds: 300
+maturity: experimental
+managed: true
+cost_tier: 2
+notes: >
+  Experimental: confirm in the workspace that change data feed is enabled on the destination
+  table. Deletes in the source are not propagated to silver by this block version.
+job_tasks:
+  - {key: ingest, phase: before_pipeline, pipeline: ingest}

@@ -1,0 +1,11 @@
+name: orchestrate_continuous
+stage: orchestrate
+version: 1
+description: >
+  Continuous pipeline for second-level freshness, plus a Lakeflow Job every 15 minutes for the
+  governance and post-check tasks. Test targets run the pipeline as a single triggered update.
+supports:
+  min_latency_seconds: 5
+maturity: stable
+managed: true
+cost_tier: 3

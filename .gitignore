@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+sample_data/
+report.md
+test_results.txt
+test_commands.txt
+bundle/.databricks/

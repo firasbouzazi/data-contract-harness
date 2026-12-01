@@ -1,0 +1,11 @@
+name: quality_expectations
+stage: quality
+version: 1
+description: >
+  Pipeline expectations on the prepared view, generated from the contract: not_null for
+  non-nullable columns and quality.not_null, allowed-value checks. Violations fail the update.
+supports:
+  rules: [not_null, allowed]
+maturity: stable
+managed: true
+cost_tier: 1

@@ -1,0 +1,11 @@
+name: orchestrate_triggered_job
+stage: orchestrate
+version: 1
+description: >
+  Lakeflow Job on a schedule: tasks before the pipeline, a triggered pipeline update, then the
+  governance and post-check tasks. Schedule comes from the contract, or is derived from freshness.
+supports:
+  min_latency_seconds: 300
+maturity: stable
+managed: true
+cost_tier: 1

@@ -1,0 +1,15 @@
+# --- privacy: privacy_masking v1 -----------------------------------------------------------
+{% if "keyed_hash" in c.masks %}
+# The key stays in this closure: it never appears in a query plan, event log or table.
+_PII_HASH_KEY = dbutils.secrets.get(  # noqa: F821 - provided by the pipeline runtime
+    scope=spark.conf.get("harness.pii_secret_scope"), key="pii_hash_key"
+).encode()
+
+
+@F.pandas_udf("string")
+def keyed_hash(values: pd.Series) -> pd.Series:
+    """HMAC-SHA256 of the value: stable for joins, not reversible without the key."""
+    return values.map(
+        lambda v: None if pd.isna(v) else hmac.new(_PII_HASH_KEY, str(v).encode(), hashlib.sha256).hexdigest()
+    )
+{% endif %}

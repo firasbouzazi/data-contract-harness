@@ -1,0 +1,7 @@
+# --- ingest: ingest_zerobus v1 -------------------------------------------------------------
+# Producers push records into BRONZE with the Zerobus Ingest SDK; the setup task creates it.
+BRONZE = table_name("bronze", "{{ c.target.table_name }}")
+
+
+def read_bronze():
+    return spark.readStream.table(BRONZE)

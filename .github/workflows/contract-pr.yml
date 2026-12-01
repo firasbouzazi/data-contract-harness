@@ -1,0 +1,98 @@
+# The whole contract-to-test-environment flow for a pull request:
+# validate -> plan (agent, only when a lock is stale) -> check -> render -> commit locks and bundle
+# -> deploy to an isolated test target -> run on synthetic data -> report on the PR.
+name: contract-pr
+on:
+  pull_request:
+    paths: [contracts/**, blocks/**, harness/**, plans/**]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: contract-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan-deploy-test:
+    # Secrets are not available to pull requests from forks.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_TEST_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_TEST_CLIENT_SECRET }}
+      SCHEMA_PREFIX: pr_${{ github.event.pull_request.number }}_
+      TEST_SOURCE_ROOT: /Volumes/harness_test/landing/files/pr_${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra agent
+
+      - name: Validate contracts
+        run: uv run harness validate
+      - name: Plan (Claude picks blocks; current locks are reused without a model call)
+        run: uv run harness plan --planner agent
+      - name: Check plans (coverage + consistency)
+        run: uv run harness check
+      - name: Render Asset Bundle
+        run: uv run harness render
+
+      - name: Commit plan locks and bundle to the PR branch
+        run: |
+          git config user.name "contract-harness[bot]"
+          git config user.email "contract-harness@users.noreply.github.com"
+          git add plans bundle
+          if ! git diff --cached --quiet; then
+            git commit -m "Update plan locks and rendered bundle"
+            git push
+          fi
+
+      - uses: databricks/setup-cli@main  # pin to a release tag in production use
+
+      - name: Validate bundle
+        working-directory: bundle
+        run: >-
+          databricks bundle validate -t test
+          --var="schema_prefix=$SCHEMA_PREFIX" --var="source_override_root=$TEST_SOURCE_ROOT"
+
+      - name: Upload synthetic data generated from the contracts
+        run: |
+          uv run harness sample --out sample_data
+          databricks fs cp -r --overwrite sample_data "dbfs:$TEST_SOURCE_ROOT"
+
+      - name: Deploy to test
+        working-directory: bundle
+        run: >-
+          databricks bundle deploy -t test
+          --var="schema_prefix=$SCHEMA_PREFIX" --var="source_override_root=$TEST_SOURCE_ROOT"
+
+      - name: Run pipelines, expectations and post-checks in test
+        run: |
+          set -o pipefail
+          uv run harness test-commands > test_commands.txt
+          : > test_results.txt
+          while read -ra cmd; do
+            echo "\$ ${cmd[*]}" | tee -a test_results.txt
+            (cd bundle && "${cmd[@]}" -t test \
+              --var="schema_prefix=$SCHEMA_PREFIX" --var="source_override_root=$TEST_SOURCE_ROOT") \
+              2>&1 | tee -a test_results.txt
+          done < test_commands.txt
+
+      - name: Write report
+        if: always()
+        run: |
+          args=()
+          [ -f test_results.txt ] && args+=(--test-results test_results.txt)
+          uv run harness report --out report.md "${args[@]}"
+      - name: Comment on the PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" --edit-last --body-file report.md \
+            || gh pr comment "${{ github.event.pull_request.number }}" --body-file report.md

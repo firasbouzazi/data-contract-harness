@@ -1,0 +1,15 @@
+    {{ n }}_ingest:
+      name: "harness {{ n }}: ingest from {{ c.source.system }}"
+      catalog: ${var.catalog}
+      schema: ${var.schema_prefix}bronze
+      ingestion_definition:
+        connection_name: {{ c.source.connection or c.source.system }}
+        objects:
+          - table:
+              source_schema: objects
+              source_table: {{ c.source.object }}
+              destination_catalog: ${var.catalog}
+              destination_schema: ${var.schema_prefix}bronze
+              destination_table: {{ c.target.table_name }}
+              table_configuration:
+                scd_type: SCD_TYPE_1

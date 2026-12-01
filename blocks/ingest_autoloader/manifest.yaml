@@ -1,0 +1,13 @@
+name: ingest_autoloader
+stage: ingest
+version: 1
+description: >
+  Incrementally ingest files from cloud storage into a bronze streaming table with Auto Loader,
+  using the contract schema as schema hints and rescuing unexpected columns.
+supports:
+  source_kinds: [files]
+  formats: [json, csv, parquet, avro]
+  min_latency_seconds: 30
+maturity: stable
+managed: true
+cost_tier: 1

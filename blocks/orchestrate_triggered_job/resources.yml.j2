@@ -1,0 +1,24 @@
+{% from "_tasks.j2" import task %}
+    {{ n }}_job:
+      name: "harness {{ n }}"
+      schedule:
+        quartz_cron_expression: "{{ job_cron }}"
+        timezone_id: UTC
+        pause_status: ${var.schedule_pause_status}
+      tags:
+        contract: {{ n }}
+        owner: "{{ c.owner or 'unknown' }}"
+      tasks:
+{% set ns = namespace(prev=none) %}
+{% for t in tasks_before %}
+{{ task(t, n, [ns.prev] if ns.prev else none) }}
+{%- set ns.prev = t.key %}
+{% endfor %}
+{{ task({"key": "pipeline", "pipeline": "pipeline"}, n, [ns.prev] if ns.prev else none) }}
+{%- for t in tasks_after %}
+{{ task(t, n, ["pipeline"]) }}
+{%- endfor %}
+      environments:
+        - environment_key: default
+          spec:
+            client: "2"

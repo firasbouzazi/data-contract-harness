@@ -225,14 +225,23 @@ def write_bundle(files: dict[str, str], out_dir: str | Path) -> list[Path]:
 
 
 def build_test_run_commands(unit: Unit, catalog: Catalog) -> list[list[str]]:
-    """`databricks bundle run` invocations that exercise one contract end to end in a test target."""
+    """`databricks bundle run` invocations that exercise one contract end to end in a test target.
+
+    Every test run starts from scratch: the pipeline runs with --full-refresh-all, so tables and streaming
+    checkpoints left by an earlier attempt cannot hide or repeat a result. Job tasks run around it in the
+    same order as in production: setup tasks first, then the pipeline, then governance and post-checks.
+    """
     n = unit.contract.name
-    has_job_tasks = any(catalog.blocks[s.block].job_tasks for s in unit.plan.selections.values())
-    if unit.plan.selections["orchestrate"].block == "orchestrate_continuous":
-        # The test target overrides continuous pipelines to triggered, so this is one update that finishes.
-        # --restart replaces an update left running by an earlier attempt.
-        commands = [["databricks", "bundle", "run", "--restart", f"{n}_pipeline"]]
-        if has_job_tasks:
-            commands.append(["databricks", "bundle", "run", f"{n}_job"])
-        return commands
-    return [["databricks", "bundle", "run", f"{n}_job"]]
+    selected = [unit.plan.selections[stage].block for stage in STAGES if stage in unit.plan.selections]
+    tasks = [t for name in selected for t in catalog.blocks[name].job_tasks]
+    before = [t["key"] for t in tasks if t["phase"] == "before_pipeline"]
+    after = [t["key"] for t in tasks if t["phase"] != "before_pipeline"]
+    commands = []
+    if before:
+        commands.append(["databricks", "bundle", "run", f"{n}_job", "--only", ",".join(before)])
+    # --restart replaces an update left running by an earlier attempt. Continuous pipelines are overridden
+    # to triggered in the test target, so this is one update that finishes.
+    commands.append(["databricks", "bundle", "run", "--restart", "--full-refresh-all", f"{n}_pipeline"])
+    if after:
+        commands.append(["databricks", "bundle", "run", f"{n}_job", "--only", ",".join(after)])
+    return commands

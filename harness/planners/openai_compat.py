@@ -82,7 +82,7 @@ def plan_with_openai_compatible(
 
         base_url, model, api_key = read_config()
         timeout = float(os.environ.get(ENV_TIMEOUT) or DEFAULT_TIMEOUT_SECONDS)
-        client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout, max_retries=2)
+        client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout, max_retries=4)
     if not model:
         raise AgentPlanningError("a model name is required")
 

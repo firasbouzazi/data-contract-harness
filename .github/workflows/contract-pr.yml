@@ -47,7 +47,15 @@ jobs:
             echo "::warning::GEMINI_API_KEY is not set: planning with catalog defaults, no model"
             planner=rules
           fi
-          uv run harness plan --planner "$planner"
+          code=0
+          uv run harness plan --planner "$planner" || code=$?
+          if [ "$code" = 3 ]; then
+            # The model was unavailable (outage, rate limit): plan with catalog defaults so the PR is not blocked.
+            echo "::warning::Planner model unavailable; planned with catalog defaults instead (the lock records planner=rules). To re-plan with the model later, run harness plan --planner openai --force and push the lock."
+            uv run harness plan --planner rules
+          elif [ "$code" != 0 ]; then
+            exit "$code"
+          fi
       - name: Check plans (coverage + consistency)
         run: uv run harness check
       - name: Render Asset Bundle

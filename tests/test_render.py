@@ -135,16 +135,28 @@ def test_invalid_plan_is_not_rendered(make_contract, catalog):
         render_bundle([Unit(contract, plan)], catalog)
 
 
+PIPELINE_FULL_REFRESH = ["databricks", "bundle", "run", "--restart", "--full-refresh-all", "orders_pipeline"]
+AFTER_TASKS = ["databricks", "bundle", "run", "orders_job", "--only", "governance,post_checks"]
+
+
 @pytest.mark.parametrize(
     ("patch", "commands"),
     [
-        ({}, [["databricks", "bundle", "run", "orders_job"]]),
-        (
-            {"schedule": None, "freshness": "1m"},
+        pytest.param({}, [PIPELINE_FULL_REFRESH, AFTER_TASKS], id="triggered"),
+        pytest.param({"schedule": None, "freshness": "1m"}, [PIPELINE_FULL_REFRESH, AFTER_TASKS], id="continuous"),
+        pytest.param(
+            {**ZEROBUS, "schedule": None, "freshness": "10s"},
             [
-                ["databricks", "bundle", "run", "--restart", "orders_pipeline"],
-                ["databricks", "bundle", "run", "orders_job"],
+                ["databricks", "bundle", "run", "orders_job", "--only", "setup_bronze"],
+                PIPELINE_FULL_REFRESH,
+                AFTER_TASKS,
             ],
+            id="zerobus-setup-first",
+        ),
+        pytest.param(
+            {**SALESFORCE, "schedule": None, "freshness": "30m"},
+            [["databricks", "bundle", "run", "orders_job", "--only", "ingest"], PIPELINE_FULL_REFRESH, AFTER_TASKS],
+            id="connect-ingest-first",
         ),
     ],
 )

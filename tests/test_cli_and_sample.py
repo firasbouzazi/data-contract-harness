@@ -62,7 +62,10 @@ def test_report_and_test_commands(repo, capsys):
     assert "### `orders` (ready to deploy)" in report
     assert "| ingest | `ingest_autoloader` v1 | yes |" in report
     assert main([*root, "test-commands"]) == 0
-    assert capsys.readouterr().out.strip() == "databricks bundle run orders_job"
+    assert capsys.readouterr().out.splitlines() == [
+        "databricks bundle run --restart --full-refresh-all orders_pipeline",
+        "databricks bundle run orders_job --only governance,post_checks",
+    ]
 
 
 def test_sample_data_follows_the_contract(make_contract, tmp_path):

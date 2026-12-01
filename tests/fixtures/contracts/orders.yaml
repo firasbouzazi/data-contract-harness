@@ -1,0 +1,30 @@
+name: orders
+owner: sales-analytics@example.com
+
+source:
+  location: s3://raw/salesforce/orders/
+  format: json
+
+target:
+  table: catalog.silver.orders
+  primary_keys: [order_id]
+  sequence_by: updated_at      # orders change events
+  scd: type_2                  # keep history
+  cdc: true                    # source is a change feed
+
+schedule: "@hourly"            # also drives the job trigger
+freshness: 2h                  # max acceptable lag; the harness picks blocks that can meet it
+
+privacy:
+  gdpr: personal_data          # this table holds personal data
+
+schema:
+  - {name: order_id,       type: string,  nullable: false}
+  - {name: customer_email, type: string,  pii: true, mask: keyed_hash}
+  - {name: amount,         type: "decimal(18,2)"}
+  - {name: status,         type: string,  allowed: [new, paid, cancelled]}
+  - {name: updated_at,     type: timestamp, nullable: false}
+
+quality:
+  - not_null: [order_id, amount]
+  - unique_current: [order_id]   # one current row per order

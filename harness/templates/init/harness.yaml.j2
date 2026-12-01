@@ -1,0 +1,11 @@
+# data-contract-harness settings. Every key is optional.
+project: [[ project ]]                    # Asset Bundle name
+
+test:
+  catalog: harness_test                  # per-PR test schemas are created here: pr_<number>_bronze, ...
+  landing_volume: /Volumes/harness_test/landing/files   # synthetic test data is uploaded here
+
+pii_secret_scope: harness                # secret scope holding the key pii_hash_key
+
+# Your own blocks, in addition to the built-in catalog (see the "Adding a block" docs):
+# blocks: [blocks]

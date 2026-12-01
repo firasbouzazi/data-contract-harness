@@ -1,8 +1,8 @@
 {
   "contract": "orders",
-  "contract_sha256": "647800ffd1137a604a8635cfa2bfa4dcd7950b01dead7caa95b902bcc34fa2e2",
+  "contract_sha256": "11bb939f78ac3fbdc9ccc7caf675e622b838633f3b9cffae292eb35e896df3a6",
   "catalog_sha256": "d11b656c7852aed99aa6b2d8240a79571d4077bd64878bd1d8729ef0fc931286",
-  "harness_version": "0.1.0",
+  "harness_version": "0.2.0",
   "planner": "rules",
   "selections": {
     "ingest": {
@@ -12,7 +12,7 @@
       "is_default": true
     },
     "orchestrate": {
-      "block": "orchestrate_continuous",
+      "block": "orchestrate_triggered_job",
       "version": 1,
       "reason": "catalog default (top-ranked feasible block)",
       "is_default": true

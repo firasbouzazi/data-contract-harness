@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from harness import __version__
-from harness.catalog import Catalog, build_requirements
+from harness.catalog import STAGES, Catalog, build_requirements
 from harness.contract import Contract
 
 
@@ -67,7 +67,8 @@ class Plan:
         )
 
     def block_names(self) -> list[str]:
-        return [s.block for s in self.selections.values()]
+        """Selected blocks in pipeline stage order, whether the plan is fresh or loaded from a lock."""
+        return [self.selections[stage].block for stage in STAGES if stage in self.selections]
 
 
 def lock_path(plans_dir: str | Path, contract: Contract) -> Path:

@@ -1,0 +1,28 @@
+name: Bug report
+description: Something in the harness, a block or a generated bundle doesn't work
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `harness --version`
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: contract
+    attributes:
+      label: Contract (remove anything confidential)
+      render: yaml
+  - type: textarea
+    id: output
+    attributes:
+      label: Command output or PR report excerpt
+      description: Reports redact workspace URLs; check for anything else confidential before pasting.
+      render: text

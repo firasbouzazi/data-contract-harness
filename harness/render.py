@@ -18,6 +18,7 @@ import yaml
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, StrictUndefined
 
 from harness.catalog import STAGES, Catalog
+from harness.config import Config
 from harness.contract import Contract
 from harness.plan import Plan
 from harness.validators import validate_plan
@@ -84,7 +85,7 @@ def compute_job_cron(contract: Contract) -> str:
 
 def _environment(catalog: Catalog) -> Environment:
     env = Environment(
-        loader=ChoiceLoader([FileSystemLoader(_TEMPLATES), FileSystemLoader(catalog.root)]),
+        loader=ChoiceLoader([FileSystemLoader(_TEMPLATES), *(FileSystemLoader(r) for r in catalog.roots)]),
         undefined=StrictUndefined,
         trim_blocks=True,
         lstrip_blocks=True,
@@ -184,7 +185,7 @@ def _check_output(files: dict[str, str]) -> None:
             raise RenderError(f"rendered {path} is malformed: {e}") from e
 
 
-def render_bundle(units: list[Unit], catalog: Catalog) -> dict[str, str]:
+def render_bundle(units: list[Unit], catalog: Catalog, config: Config | None = None) -> dict[str, str]:
     """Render every contract plus the shared databricks.yml. Plans must already be valid."""
     env = _environment(catalog)
     files: dict[str, str] = {}
@@ -203,7 +204,10 @@ def render_bundle(units: list[Unit], catalog: Catalog) -> dict[str, str]:
         continuous.update(name for name, spec in pipelines.items() if spec.get("continuous") is True)
         schemas.update({"bronze", unit.contract.target.schema})
     files["databricks.yml"] = env.get_template("databricks.yml.j2").render(
-        schemas=sorted(schemas), continuous_pipelines=sorted(continuous), prod_catalog=next(iter(prod_catalogs), "main")
+        schemas=sorted(schemas),
+        continuous_pipelines=sorted(continuous),
+        prod_catalog=next(iter(prod_catalogs), "main"),
+        config=config or Config(root=Path(".")),
     )
     _check_output(files)
     return files

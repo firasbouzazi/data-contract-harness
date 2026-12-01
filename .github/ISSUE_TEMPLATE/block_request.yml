@@ -1,0 +1,20 @@
+name: Block request
+description: A source, transform or constraint the catalog can't express yet
+labels: [block]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What should a contract be able to say?
+      description: For example "source.kind kafka with freshness 30s" or "scd type_2 with soft deletes".
+    validations:
+      required: true
+  - type: textarea
+    id: databricks
+    attributes:
+      label: Which Databricks feature would implement it?
+  - type: textarea
+    id: example
+    attributes:
+      label: Example contract
+      render: yaml

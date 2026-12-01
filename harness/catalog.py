@@ -98,14 +98,22 @@ class Candidates:
 
 
 class Catalog:
-    def __init__(self, root: str | Path):
-        self.root = Path(root)
+    """Blocks from one or more directories: the built-in catalog first, then a project's own blocks.
+    A project block may not reuse a built-in block's name."""
+
+    def __init__(self, roots: str | Path | list[str | Path]):
+        self.roots = [Path(r) for r in (roots if isinstance(roots, list) else [roots])]
         self.blocks: dict[str, Block] = {}
-        for manifest in sorted(self.root.glob("*/manifest.yaml")):
-            block = _load_block(manifest)
-            self.blocks[block.name] = block
+        for root in self.roots:
+            for manifest in sorted(root.glob("*/manifest.yaml")):
+                block = _load_block(manifest)
+                if block.name in self.blocks:
+                    raise CatalogError(
+                        f"{manifest}: block {block.name!r} is already defined in {self.blocks[block.name].path}"
+                    )
+                self.blocks[block.name] = block
         if not self.blocks:
-            raise CatalogError(f"no blocks found under {self.root}")
+            raise CatalogError(f"no blocks found under {', '.join(map(str, self.roots))}")
 
     def by_stage(self, stage: str) -> list[Block]:
         return sorted((b for b in self.blocks.values() if b.stage == stage), key=Block.rank_key)
@@ -123,10 +131,11 @@ class Catalog:
     def sha256(self) -> str:
         """Hash of every catalog file, so a lock goes stale when any block changes."""
         digest = hashlib.sha256()
-        for path in sorted(p for p in self.root.rglob("*") if p.is_file()):
-            digest.update(path.relative_to(self.root).as_posix().encode())
-            digest.update(b"\0")
-            digest.update(path.read_bytes())
+        for root in self.roots:
+            for path in sorted(p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
+                digest.update(path.relative_to(root).as_posix().encode())
+                digest.update(b"\0")
+                digest.update(path.read_bytes())
         return digest.hexdigest()
 
 

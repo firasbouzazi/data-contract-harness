@@ -1,4 +1,4 @@
-# Unit tests and lint for the harness itself. No Databricks or Claude credentials needed.
+# Lint, tests and a packaging smoke test. Needs no credentials, so it also runs for forks.
 name: ci
 on:
   pull_request:
@@ -8,15 +8,32 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
       - run: uv sync --extra dev --extra claude --extra openai
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      # Includes: the example project is current, and the integration workflows match the init templates.
       - run: uv run pytest -q
-      - name: Locks and bundle match the contracts (main only; PRs are updated by contract-pr)
-        if: github.event_name == 'push'
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv build
+      - name: Install the wheel and create a project like a new user would
         run: |
-          uv run harness plan --frozen
-          uv run harness render --check
+          wheel=$(ls dist/*.whl)
+          cd "$(mktemp -d)"
+          uvx --from "$wheel" harness init acme-data
+          cd acme-data
+          uvx --from "$wheel" harness validate
+          uvx --from "$wheel" harness plan --frozen
+          uvx --from "$wheel" harness render --check

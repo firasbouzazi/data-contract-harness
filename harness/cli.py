@@ -7,7 +7,9 @@ import shlex
 import sys
 from pathlib import Path
 
-from harness.catalog import Catalog
+from harness import __version__
+from harness.catalog import Catalog, CatalogError
+from harness.config import Config, ConfigError, load_config
 from harness.contract import Contract, ContractError, find_contracts, load_contract
 from harness.plan import Plan, read_lock, write_lock
 from harness.planners.rules import plan_with_rules
@@ -18,12 +20,17 @@ from harness.validators import plan_warnings, validate_plan
 
 
 class _Paths:
-    def __init__(self, root: str):
-        self.root = Path(root)
-        self.contracts = self.root / "contracts"
-        self.plans = self.root / "plans"
-        self.blocks = self.root / "blocks"
-        self.bundle = self.root / "bundle"
+    """Where a project's files live, from its harness.yaml (or defaults)."""
+
+    def __init__(self, config: Config):
+        self.config = config
+        self.root = config.root
+        self.contracts = config.contracts_dir
+        self.plans = config.plans_dir
+        self.bundle = config.bundle_dir
+
+    def catalog(self) -> Catalog:
+        return Catalog(self.config.block_dirs)
 
 
 def _load_all(paths: list[str], layout: _Paths) -> list[Contract]:
@@ -76,7 +83,7 @@ def cmd_validate(args, layout: _Paths) -> int:
 
 
 def cmd_plan(args, layout: _Paths) -> int:
-    catalog = Catalog(layout.blocks)
+    catalog = layout.catalog()
     failed = False
     for c in _load_all(args.contracts, layout):
         plan = _plan_one(c, catalog, layout, args.planner, args.force, args.frozen)
@@ -99,7 +106,7 @@ def _locked_units(args, layout: _Paths, catalog: Catalog) -> tuple[list[Unit], l
 
 
 def cmd_check(args, layout: _Paths) -> int:
-    catalog = Catalog(layout.blocks)
+    catalog = layout.catalog()
     units, problems = _locked_units(args, layout, catalog)
     for u in units:
         for w in plan_warnings(u.plan):
@@ -112,7 +119,7 @@ def cmd_check(args, layout: _Paths) -> int:
 
 
 def cmd_render(args, layout: _Paths) -> int:
-    catalog = Catalog(layout.blocks)
+    catalog = layout.catalog()
     # Rendering is always for the whole bundle, so stale outputs of deleted contracts disappear.
     args.contracts = []
     units, problems = _locked_units(args, layout, catalog)
@@ -120,7 +127,7 @@ def cmd_render(args, layout: _Paths) -> int:
         for p in problems:
             print(f"FAIL {p}", file=sys.stderr)
         return 1
-    files = render_bundle(units, catalog)
+    files = render_bundle(units, catalog, layout.config)
     if args.check:
         drift = _bundle_drift(files, layout.bundle)
         for d in drift:
@@ -166,7 +173,7 @@ def cmd_sample(args, layout: _Paths) -> int:
 
 
 def cmd_report(args, layout: _Paths) -> int:
-    catalog = Catalog(layout.blocks)
+    catalog = layout.catalog()
     items = []
     for c in _load_all(args.contracts, layout):
         plan = read_lock(layout.plans, c)
@@ -182,7 +189,7 @@ def cmd_report(args, layout: _Paths) -> int:
 
 
 def cmd_test_commands(args, layout: _Paths) -> int:
-    catalog = Catalog(layout.blocks)
+    catalog = layout.catalog()
     units, problems = _locked_units(args, layout, catalog)
     if problems:
         for p in problems:
@@ -194,9 +201,33 @@ def cmd_test_commands(args, layout: _Paths) -> int:
     return 0
 
 
+def cmd_ci_env(args, layout: _Paths) -> int:
+    """Print KEY=VALUE lines for $GITHUB_ENV: where a PR's test run deploys and uploads data."""
+    config = layout.config
+    print(f"SCHEMA_PREFIX=pr_{args.pr}_")
+    print(f"TEST_SOURCE_ROOT={config.test_source_root(args.pr)}")
+    print(f"BUNDLE_DIR={config.bundle_dir}")
+    return 0
+
+
+def cmd_init(args) -> int:
+    from harness.init import InitError, init_project
+
+    try:
+        written = init_project(Path(args.directory), project=args.project, force=args.force)
+    except InitError as e:
+        print(f"ERROR {e}", file=sys.stderr)
+        return 1
+    for path in written:
+        print(f"wrote {path}")
+    print(f"\nNext: follow {Path(args.directory) / 'SETUP.md'} to connect GitHub and Databricks.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="harness", description=__doc__)
-    parser.add_argument("--root", default=".", help="repository root (default: .)")
+    parser.add_argument("--root", default=".", help="project root holding harness.yaml (default: .)")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add(name, func, help_text):
@@ -232,6 +263,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out")
     p.add_argument("--test-results", help="file with test-environment run output to include")
     add("test-commands", cmd_test_commands, "print the bundle run commands that exercise each contract")
+    p = sub.add_parser("ci-env", help="print the test-run settings for a pull request as KEY=VALUE lines")
+    p.add_argument("--pr", required=True, type=int, help="pull request number")
+    p.set_defaults(func=cmd_ci_env)
+    p = sub.add_parser("init", help="create a new contracts repository: settings, example contract, CI workflows")
+    p.add_argument("directory", nargs="?", default=".", help="where to create it (default: current directory)")
+    p.add_argument("--project", help="bundle name (default: the directory name)")
+    p.add_argument("--force", action="store_true", help="overwrite files that already exist")
     return parser
 
 
@@ -244,8 +282,13 @@ def main(argv: list[str] | None = None) -> int:
     from harness.planners.agent import AgentPlanningError
 
     args = build_parser().parse_args(argv)
+    if args.command == "init":
+        return cmd_init(args)
     try:
-        return args.func(args, _Paths(args.root))
+        return args.func(args, _Paths(load_config(args.root)))
+    except (ConfigError, CatalogError) as e:
+        print(f"ERROR {e}", file=sys.stderr)
+        return 1
     except AgentPlanningError as e:
         print(f"PLANNER UNAVAILABLE: {e}", file=sys.stderr)
         return EXIT_PLANNER_UNAVAILABLE

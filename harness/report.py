@@ -2,10 +2,28 @@
 
 from __future__ import annotations
 
+import re
+
 from harness.catalog import STAGES, Catalog
 from harness.contract import Contract
 from harness.plan import Plan
 from harness.validators import plan_warnings, validate_plan
+
+# Pull request comments can be public: keep workspace hosts, user IDs and org IDs out of them.
+_REDACTIONS = [
+    (
+        re.compile(r"https://[A-Za-z0-9.-]+\.(?:cloud\.databricks\.com|azuredatabricks\.net|gcp\.databricks\.com)"),
+        "https://<workspace>",
+    ),
+    (re.compile(r"/Workspace/Users/[^/\s]+/"), "/Workspace/Users/<user>/"),
+    (re.compile(r"([?&]o=)\d+"), r"\1<org>"),
+]
+
+
+def redact(text: str) -> str:
+    for pattern, replacement in _REDACTIONS:
+        text = pattern.sub(replacement, text)
+    return text
 
 
 def render_report(items: list[tuple[Contract, Plan]], catalog: Catalog, test_results: str | None = None) -> str:
@@ -41,5 +59,5 @@ def render_report(items: list[tuple[Contract, Plan]], catalog: Catalog, test_res
             lines += ["", "**Findings**", ""] + [f"- {p}" for p in findings]
         lines.append("")
     if test_results:
-        lines += ["### Test environment run", "", "```", test_results.strip(), "```", ""]
+        lines += ["### Test environment run", "", "```", redact(test_results.strip()), "```", ""]
     return "\n".join(lines)

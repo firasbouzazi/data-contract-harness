@@ -1,3 +1,5 @@
+# Example contract. Copy it, change it, open a pull request: the harness does the rest.
+# Field reference: https://github.com/firasbouzazi/data-contract-harness#contract-reference
 name: orders
 owner: sales-analytics@example.com
 
@@ -6,13 +8,14 @@ source:
   format: json
 
 target:
-  table: catalog.silver.orders
+  table: main.silver.orders
   primary_keys: [order_id]
   sequence_by: updated_at      # orders change events
   scd: type_2                  # keep history
   cdc: true                    # source is a change feed
 
-freshness: 1m                   # near real time: the harness picks blocks that can meet it
+schedule: "@hourly"            # also drives the job trigger
+freshness: 2h                  # max acceptable lag; the harness picks blocks that can meet it
 
 privacy:
   gdpr: personal_data          # this table holds personal data

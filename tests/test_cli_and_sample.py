@@ -7,13 +7,13 @@ import pytest
 
 from harness.cli import main
 from harness.sample import generate_rows, write_sample
-from tests.conftest import ROOT
+from tests.conftest import FIXTURES, ROOT
 
 
 @pytest.fixture
 def repo(tmp_path):
-    for name in ("contracts", "blocks"):
-        shutil.copytree(ROOT / name, tmp_path / name)
+    shutil.copytree(FIXTURES / "contracts", tmp_path / "contracts")
+    shutil.copytree(ROOT / "blocks", tmp_path / "blocks")
     return tmp_path
 
 

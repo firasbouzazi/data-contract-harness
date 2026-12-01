@@ -123,3 +123,23 @@ def test_config_reports_missing_variables(monkeypatch):
     monkeypatch.setenv("PLANNER_API_KEY", "  ")
     with pytest.raises(AgentPlanningError, match="PLANNER_MODEL, PLANNER_API_KEY"):
         read_config()
+
+
+def test_tool_schemas_are_portable(make_contract, catalog):
+    client = FakeOpenAI([_response(content="", finish_reason="length")])
+    with pytest.raises(AgentPlanningError):
+        plan_with_openai_compatible(make_contract(), catalog, client=client, model=MODEL)
+    tools = {t["function"]["name"]: t["function"] for t in client.requests[0]["tools"]}
+    assert "parameters" not in tools["finalize_plan"]
+    assert "additionalProperties" not in json.dumps(client.requests[0]["tools"])
+
+
+class _ProviderError(Exception):
+    body = {"error": {"code": 400, "message": "properties: should be non-empty for OBJECT type"}}
+
+
+def test_provider_error_message_is_surfaced(make_contract, catalog):
+    client = FakeOpenAI([])
+    client.chat.completions.create = lambda **_: (_ for _ in ()).throw(_ProviderError("400"))
+    with pytest.raises(AgentPlanningError, match="should be non-empty for OBJECT type"):
+        plan_with_openai_compatible(make_contract(), catalog, client=client, model=MODEL)

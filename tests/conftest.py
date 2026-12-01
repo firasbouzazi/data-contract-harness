@@ -11,6 +11,8 @@ from harness.catalog import Catalog
 from harness.contract import load_contract
 
 ROOT = Path(__file__).resolve().parents[1]
+# Tests use a frozen copy of the orders contract so contract writers can change the real one freely.
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 @pytest.fixture(scope="session")
@@ -20,7 +22,7 @@ def catalog() -> Catalog:
 
 @pytest.fixture(scope="session")
 def orders_raw() -> dict[str, Any]:
-    return yaml.safe_load((ROOT / "contracts" / "orders.yaml").read_text())
+    return yaml.safe_load((FIXTURES / "contracts" / "orders.yaml").read_text())
 
 
 def _merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:

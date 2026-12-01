@@ -4,7 +4,7 @@ import pytest
 import yaml
 
 from harness.contract import ContractError, load_contract, parse_duration, parse_schedule
-from tests.conftest import ROOT
+from tests.conftest import FIXTURES
 
 PII_COLUMN_WITHOUT_MASK = [
     {"name": "order_id", "type": "string", "nullable": False},
@@ -14,7 +14,7 @@ PII_COLUMN_WITHOUT_MASK = [
 
 
 def test_orders_contract_normalizes():
-    c = load_contract(ROOT / "contracts" / "orders.yaml")
+    c = load_contract(FIXTURES / "contracts" / "orders.yaml")
     assert c.name == "orders"
     assert c.source.kind == "files"  # inferred from the s3:// location
     assert c.target.scd_type == 2

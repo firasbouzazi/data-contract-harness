@@ -32,18 +32,24 @@ ENV_MODEL = "PLANNER_MODEL"
 ENV_API_KEY = "PLANNER_API_KEY"
 
 
+def _portable_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Drop JSON Schema keywords some OpenAI-compatible providers reject (Gemini rejects
+    ``additionalProperties``). Arguments are validated by the harness itself, so nothing is lost."""
+    out = {k: v for k, v in schema.items() if k != "additionalProperties"}
+    if "properties" in out:
+        out["properties"] = {name: _portable_schema(prop) for name, prop in out["properties"].items()}
+    return out
+
+
 def _openai_tools(required_stages: list[str], block_names: list[str]) -> list[dict[str, Any]]:
-    return [
-        {
-            "type": "function",
-            "function": {
-                "name": tool["name"],
-                "description": tool["description"],
-                "parameters": tool["input_schema"],
-            },
-        }
-        for tool in _tool_definitions(required_stages, block_names)
-    ]
+    tools = []
+    for tool in _tool_definitions(required_stages, block_names):
+        function: dict[str, Any] = {"name": tool["name"], "description": tool["description"]}
+        # Gemini rejects an object schema with no properties; a tool without arguments omits it.
+        if tool["input_schema"].get("properties"):
+            function["parameters"] = _portable_schema(tool["input_schema"])
+        tools.append({"type": "function", "function": function})
+    return tools
 
 
 def _as_dict(message: Any) -> dict[str, Any]:
@@ -90,7 +96,13 @@ def plan_with_openai_compatible(
     ]
 
     for _ in range(MAX_TURNS):
-        response = client.chat.completions.create(model=model, messages=messages, tools=tools)
+        try:
+            response = client.chat.completions.create(model=model, messages=messages, tools=tools)
+        except Exception as e:  # surface the provider's message; SDK errors hide it in .body
+            body = getattr(e, "body", None)
+            if body is None:
+                raise
+            raise AgentPlanningError(f"{model} request failed: {type(e).__name__}: {json.dumps(body)}") from e
         choice = response.choices[0]
         if choice.finish_reason == "length":
             raise AgentPlanningError("model response hit the token limit")

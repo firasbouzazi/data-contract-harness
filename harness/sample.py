@@ -18,10 +18,10 @@ from harness.contract import Column, Contract
 _EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
 
 
-def _value(col: Column, rng: random.Random, key_index: int, event_index: int) -> Any:
+def _value(col: Column, rng: random.Random, key_index: int, event_index: int, required: bool) -> Any:
     if col.allowed:
         return rng.choice(col.allowed)
-    if col.nullable and rng.random() < 0.05:
+    if not required and rng.random() < 0.05:
         return None
     t = col.type
     if t == "string":
@@ -48,6 +48,8 @@ def generate_rows(contract: Contract, keys: int = 50, seed: int = 7) -> list[dic
     rng = random.Random(f"{contract.name}:{seed}")
     pk = set(contract.target.primary_keys)
     seq = contract.target.sequence_by
+    # Valid sample data: never null where the schema or a quality.not_null rule forbids it.
+    required = set(contract.not_null_columns())
     rows = []
     for k in range(keys):
         events = rng.randint(1, 3) if contract.target.cdc else 1
@@ -59,7 +61,7 @@ def generate_rows(contract: Contract, keys: int = 50, seed: int = 7) -> list[dic
                 elif col.name == seq:
                     row[col.name] = (_EPOCH + timedelta(minutes=k, seconds=e)).isoformat()
                 else:
-                    row[col.name] = _value(col, rng, k, e)
+                    row[col.name] = _value(col, rng, k, e, required=col.name in required)
             rows.append(row)
     return rows
 

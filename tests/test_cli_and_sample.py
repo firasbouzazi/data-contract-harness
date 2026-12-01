@@ -70,7 +70,9 @@ def test_sample_data_follows_the_contract(make_contract, tmp_path):
     rows = generate_rows(contract, keys=40)
     assert rows == generate_rows(contract, keys=40)  # deterministic
     assert {r["status"] for r in rows} <= {"new", "paid", "cancelled"}
-    assert all(r["order_id"] and r["updated_at"] for r in rows)
+    # amount is nullable in the schema but quality.not_null requires it: sample data must respect both.
+    for column in contract.not_null_columns():
+        assert all(r[column] is not None for r in generate_rows(contract, keys=500)), column
     by_key = {}
     for r in rows:
         by_key.setdefault(r["order_id"], []).append(r["updated_at"])

@@ -189,6 +189,7 @@ def render_bundle(units: list[Unit], catalog: Catalog) -> dict[str, str]:
     env = _environment(catalog)
     files: dict[str, str] = {}
     schemas: set[str] = set()
+    continuous: set[str] = set()
     prod_catalogs = {u.contract.target.catalog for u in units}
     if len(prod_catalogs) > 1:
         raise RenderError(f"all contracts must target one catalog per bundle, found {sorted(prod_catalogs)}")
@@ -196,10 +197,13 @@ def render_bundle(units: list[Unit], catalog: Catalog) -> dict[str, str]:
         problems = validate_plan(unit.contract, catalog, unit.plan)
         if problems:
             raise RenderError(f"{unit.contract.name}: plan is not valid:\n  " + "\n  ".join(problems))
-        files.update(_ContractRenderer(env, catalog, unit).render())
+        rendered = _ContractRenderer(env, catalog, unit).render()
+        files.update(rendered)
+        pipelines = yaml.safe_load(rendered[f"resources/{unit.contract.name}.yml"])["resources"]["pipelines"]
+        continuous.update(name for name, spec in pipelines.items() if spec.get("continuous") is True)
         schemas.update({"bronze", unit.contract.target.schema})
     files["databricks.yml"] = env.get_template("databricks.yml.j2").render(
-        schemas=sorted(schemas), prod_catalog=next(iter(prod_catalogs), "main")
+        schemas=sorted(schemas), continuous_pipelines=sorted(continuous), prod_catalog=next(iter(prod_catalogs), "main")
     )
     _check_output(files)
     return files
@@ -225,8 +229,9 @@ def build_test_run_commands(unit: Unit, catalog: Catalog) -> list[list[str]]:
     n = unit.contract.name
     has_job_tasks = any(catalog.blocks[s.block].job_tasks for s in unit.plan.selections.values())
     if unit.plan.selections["orchestrate"].block == "orchestrate_continuous":
-        # In test targets continuous pipelines run as one triggered update (continuous_pipelines=false).
-        commands = [["databricks", "bundle", "run", f"{n}_pipeline"]]
+        # The test target overrides continuous pipelines to triggered, so this is one update that finishes.
+        # --restart replaces an update left running by an earlier attempt.
+        commands = [["databricks", "bundle", "run", "--restart", f"{n}_pipeline"]]
         if has_job_tasks:
             commands.append(["databricks", "bundle", "run", f"{n}_job"])
         return commands

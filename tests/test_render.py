@@ -63,7 +63,10 @@ def test_zerobus_creates_bronze_table_before_pipeline(make_contract, catalog):
     resources, tasks = _job_tasks(files, "orders")
     assert list(tasks)[0] == "setup_bronze"
     assert "pipeline" not in tasks  # continuous pipeline runs on its own
-    assert resources["pipelines"]["orders_pipeline"]["continuous"] == "${var.continuous_pipelines}"
+    assert resources["pipelines"]["orders_pipeline"]["continuous"] is True
+    test_target = yaml.safe_load(files["databricks.yml"])["targets"]["test"]
+    assert test_target["resources"]["pipelines"] == {"orders_pipeline": {"continuous": False}}
+    assert "pipelines" not in yaml.safe_load(files["databricks.yml"])["targets"]["prod"].get("resources", {})
     assert "CREATE TABLE IF NOT EXISTS" in files["src/orders/setup.py"]
     assert "cloudFiles" not in files["src/orders/pipeline.py"]
 
@@ -138,7 +141,10 @@ def test_invalid_plan_is_not_rendered(make_contract, catalog):
         ({}, [["databricks", "bundle", "run", "orders_job"]]),
         (
             {"schedule": None, "freshness": "1m"},
-            [["databricks", "bundle", "run", "orders_pipeline"], ["databricks", "bundle", "run", "orders_job"]],
+            [
+                ["databricks", "bundle", "run", "--restart", "orders_pipeline"],
+                ["databricks", "bundle", "run", "orders_job"],
+            ],
         ),
     ],
 )

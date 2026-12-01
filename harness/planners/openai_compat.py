@@ -8,12 +8,15 @@ Configuration (environment variables):
 * ``PLANNER_BASE_URL`` - e.g. ``https://generativelanguage.googleapis.com/v1beta/openai/`` for Gemini
 * ``PLANNER_MODEL``    - e.g. ``gemini-flash-latest``
 * ``PLANNER_API_KEY``  - the provider's API key
+* ``PLANNER_TIMEOUT_SECONDS`` - per-request timeout (default 90; the SDK default is 10 minutes)
 """
 
 from __future__ import annotations
 
 import json
 import os
+import sys
+import time
 from typing import Any
 
 from harness.catalog import Catalog
@@ -30,6 +33,8 @@ from harness.planners.agent import (
 ENV_BASE_URL = "PLANNER_BASE_URL"
 ENV_MODEL = "PLANNER_MODEL"
 ENV_API_KEY = "PLANNER_API_KEY"
+ENV_TIMEOUT = "PLANNER_TIMEOUT_SECONDS"
+DEFAULT_TIMEOUT_SECONDS = 90.0
 
 
 def _portable_schema(schema: dict[str, Any]) -> dict[str, Any]:
@@ -76,7 +81,8 @@ def plan_with_openai_compatible(
         from openai import OpenAI  # optional dependency: pip install 'data-contract-harness[openai]'
 
         base_url, model, api_key = read_config()
-        client = OpenAI(base_url=base_url, api_key=api_key)
+        timeout = float(os.environ.get(ENV_TIMEOUT) or DEFAULT_TIMEOUT_SECONDS)
+        client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout, max_retries=2)
     if not model:
         raise AgentPlanningError("a model name is required")
 
@@ -95,7 +101,8 @@ def plan_with_openai_compatible(
         },
     ]
 
-    for _ in range(MAX_TURNS):
+    for turn in range(1, MAX_TURNS + 1):
+        started = time.monotonic()
         try:
             response = client.chat.completions.create(model=model, messages=messages, tools=tools)
         except Exception as e:  # surface the provider's message; SDK errors hide it in .body
@@ -112,6 +119,8 @@ def plan_with_openai_compatible(
         messages.append(_as_dict(message))
 
         tool_calls = message.tool_calls or []
+        called = ", ".join(c.function.name for c in tool_calls) or "no tool calls"
+        print(f"[planner] {contract.name} turn {turn}: {called} ({time.monotonic() - started:.1f}s)", file=sys.stderr)
         if not tool_calls:
             if executor.finalized:
                 return builder.plan

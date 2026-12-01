@@ -39,6 +39,7 @@ jobs:
       - name: Validate contracts
         run: uv run harness validate
       - name: Plan (the model picks blocks; current locks are reused without a model call)
+        timeout-minutes: 10
         run: |
           if [ -n "$PLANNER_API_KEY" ]; then
             planner=openai

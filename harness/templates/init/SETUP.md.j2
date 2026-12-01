@@ -1,0 +1,81 @@
+# Setting up [[ project ]]
+
+One-time setup to connect this repository to GitHub Actions and Databricks. Until it is done,
+the workflows skip themselves, so nothing fails in the meantime. The names below come from
+`harness.yaml`: change them there first if you want different ones.
+
+## 1. Databricks service principals
+
+In your workspace, go to **Settings → Identity and access → Service principals → Add**. Create
+two: `[[ project ]]-test` and `[[ project ]]-prod`. Open each one, then **Secrets → Generate
+secret**. Copy its client ID and secret into GitHub (next step). The secret is shown only once.
+
+## 2. GitHub settings
+
+In this repository, open **Settings → Secrets and variables → Actions**:
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `DATABRICKS_HOST` | workspace URL, e.g. `https://dbc-1234abcd-5678.cloud.databricks.com` |
+| Secret | `DATABRICKS_TEST_CLIENT_ID`, `DATABRICKS_TEST_CLIENT_SECRET` | test service principal |
+| Secret | `DATABRICKS_PROD_CLIENT_ID`, `DATABRICKS_PROD_CLIENT_SECRET` | prod service principal |
+| Secret (optional) | `GEMINI_API_KEY` | https://aistudio.google.com → Get API key. Without it, plans use catalog defaults. |
+| Variable (optional) | `PLANNER_MODEL` | a model that supports function calling, e.g. `gemini-3.8-flash` |
+
+Then go to **Settings → Environments → New environment** and create `production`. Add required
+reviewers there if you want an approval step before each production deploy.
+
+## 3. Test catalog, landing volume and grants
+
+Run as a workspace admin in the SQL editor. Replace `<test-sp>` with the test service principal's
+application ID:
+
+```sql
+CREATE CATALOG IF NOT EXISTS [[ config.test_catalog ]];
+CREATE SCHEMA IF NOT EXISTS [[ volume[0] ]].[[ volume[1] ]];
+CREATE VOLUME IF NOT EXISTS [[ volume[0] ]].[[ volume[1] ]].[[ volume[2] ]];
+GRANT USE CATALOG, CREATE SCHEMA ON CATALOG [[ config.test_catalog ]] TO `<test-sp>`;
+[% if volume[0] != config.test_catalog %]
+GRANT USE CATALOG ON CATALOG [[ volume[0] ]] TO `<test-sp>`;
+[% endif %]
+GRANT USE SCHEMA ON SCHEMA [[ volume[0] ]].[[ volume[1] ]] TO `<test-sp>`;
+GRANT READ VOLUME, WRITE VOLUME ON VOLUME [[ volume[0] ]].[[ volume[1] ]].[[ volume[2] ]] TO `<test-sp>`;
+```
+
+If `CREATE CATALOG` asks for a storage location, add `MANAGED LOCATION '<path>'` to it.
+
+## 4. Key for PII masking
+
+`keyed_hash` masking uses an HMAC key from a secret scope. With the Databricks CLI (no backticks
+around the IDs in a shell):
+
+```bash
+databricks secrets create-scope [[ config.pii_secret_scope ]]
+databricks secrets put-secret [[ config.pii_secret_scope ]] pii_hash_key --string-value "$(openssl rand -hex 32)"
+databricks secrets put-acl [[ config.pii_secret_scope ]] <test-sp> READ
+databricks secrets put-acl [[ config.pii_secret_scope ]] <prod-sp> READ
+```
+
+## 5. Production
+
+- Each contract's `target.table` names its production catalog (`<catalog>.<schema>.<table>`).
+  All contracts in this repository must use the same catalog.
+- Grant the prod service principal `USE CATALOG` and `CREATE SCHEMA` on that catalog.
+- File sources must be readable in production: an external location for `s3://`, `abfss://` or
+  `gs://` paths, or a Unity Catalog volume.
+
+## 6. Try it
+
+```bash
+git checkout -b try-harness
+# edit contracts/orders.yaml, e.g. set freshness: 1m
+git commit -am "Try the harness" && git push -u origin try-harness
+```
+
+Open a pull request. Within a few minutes the bot:
+- commits the plan lock and rendered bundle to the branch
+- deploys to `[[ config.test_catalog ]].pr_<number>_*`
+- runs the pipeline on synthetic data
+- comments with the results
+
+Closing the pull request removes its test environment, and merging deploys to production.

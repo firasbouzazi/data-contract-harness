@@ -160,3 +160,19 @@ def test_manifest_errors_are_caught(tmp_path):
     )
     with pytest.raises(CatalogError, match="unknown supports keys"):
         Catalog(tmp_path)
+
+
+def test_block_names_are_in_stage_order_after_a_lock_roundtrip(make_contract, catalog):
+    plan = plan_with_rules(make_contract(), catalog)
+    assert (
+        Plan.from_json(plan.to_json()).block_names()
+        == plan.block_names()
+        == [
+            "ingest_autoloader",
+            "transform_auto_cdc_scd2",
+            "privacy_masking",
+            "quality_expectations",
+            "post_check_unique_current",
+            "orchestrate_triggered_job",
+        ]
+    )

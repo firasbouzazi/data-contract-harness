@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from harness.catalog import Catalog
+from harness.config import BUILTIN_BLOCKS
 from harness.contract import load_contract
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +18,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 @pytest.fixture(scope="session")
 def catalog() -> Catalog:
-    return Catalog(ROOT / "blocks")
+    return Catalog(BUILTIN_BLOCKS)
 
 
 @pytest.fixture(scope="session")

@@ -8,3 +8,4 @@ report.md
 test_results.txt
 test_commands.txt
 bundle/.databricks/
+dist/

@@ -1,0 +1,9 @@
+# Settings for the example project. The repository's integration test deploys it to the
+# maintainers' Databricks workspace on every pull request (see .github/workflows/contract-pr.yml).
+project: orders-example
+
+test:
+  catalog: harness_test
+  landing_volume: /Volumes/harness_test/landing/files
+
+pii_secret_scope: harness

@@ -12,8 +12,7 @@ target:
   scd: type_2                  # keep history
   cdc: true                    # source is a change feed
 
-schedule: "@hourly"            # also drives the job trigger
-freshness: 2h                  # max acceptable lag; the harness picks blocks that can meet it
+freshness: 1m                   # near real time: the harness picks blocks that can meet it
 
 privacy:
   gdpr: personal_data          # this table holds personal data

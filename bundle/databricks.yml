@@ -19,9 +19,6 @@ variables:
     default: harness
   schedule_pause_status:
     default: PAUSED
-  continuous_pipelines:
-    description: Continuous pipelines run continuously in prod and as one triggered update in test.
-    default: false
 
 targets:
   test:
@@ -29,8 +26,11 @@ targets:
     variables:
       catalog: harness_test
       schedule_pause_status: PAUSED
-      continuous_pipelines: false
     resources:
+      # Continuous pipelines run as one triggered update in test, so a test run finishes.
+      pipelines:
+        orders_pipeline:
+          continuous: false
       schemas:
         bronze:
           catalog_name: ${var.catalog}
@@ -45,4 +45,3 @@ targets:
     variables:
       catalog: catalog
       schedule_pause_status: UNPAUSED
-      continuous_pipelines: true

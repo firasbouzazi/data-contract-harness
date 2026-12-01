@@ -7,13 +7,13 @@ import pytest
 
 from harness.cli import main
 from harness.sample import generate_rows, write_sample
-from tests.conftest import ROOT
+from tests.conftest import FIXTURES, ROOT
 
 
 @pytest.fixture
 def repo(tmp_path):
-    for name in ("contracts", "blocks"):
-        shutil.copytree(ROOT / name, tmp_path / name)
+    shutil.copytree(FIXTURES / "contracts", tmp_path / "contracts")
+    shutil.copytree(ROOT / "blocks", tmp_path / "blocks")
     return tmp_path
 
 
@@ -62,7 +62,10 @@ def test_report_and_test_commands(repo, capsys):
     assert "### `orders` (ready to deploy)" in report
     assert "| ingest | `ingest_autoloader` v1 | yes |" in report
     assert main([*root, "test-commands"]) == 0
-    assert capsys.readouterr().out.strip() == "databricks bundle run orders_job"
+    assert capsys.readouterr().out.splitlines() == [
+        "databricks bundle run --restart --full-refresh-all orders_pipeline",
+        "databricks bundle run orders_job --only governance,post_checks",
+    ]
 
 
 def test_sample_data_follows_the_contract(make_contract, tmp_path):
@@ -70,7 +73,9 @@ def test_sample_data_follows_the_contract(make_contract, tmp_path):
     rows = generate_rows(contract, keys=40)
     assert rows == generate_rows(contract, keys=40)  # deterministic
     assert {r["status"] for r in rows} <= {"new", "paid", "cancelled"}
-    assert all(r["order_id"] and r["updated_at"] for r in rows)
+    # amount is nullable in the schema but quality.not_null requires it: sample data must respect both.
+    for column in contract.not_null_columns():
+        assert all(r[column] is not None for r in generate_rows(contract, keys=500)), column
     by_key = {}
     for r in rows:
         by_key.setdefault(r["order_id"], []).append(r["updated_at"])
@@ -81,3 +86,16 @@ def test_sample_data_follows_the_contract(make_contract, tmp_path):
     path = write_sample(contract, tmp_path, keys=5)
     assert path == tmp_path / "orders" / "part-00000.json"
     assert all(json.loads(line) for line in path.read_text().splitlines())
+
+
+def test_planner_outage_has_its_own_exit_code(repo, monkeypatch, capsys):
+    from harness.planners import openai_compat
+    from harness.planners.agent import AgentPlanningError
+
+    def unavailable(contract, catalog, client=None, model=None):
+        raise AgentPlanningError("gemini-3.8-flash request failed: 503 high demand")
+
+    monkeypatch.setattr(openai_compat, "plan_with_openai_compatible", unavailable)
+    assert main(["--root", str(repo), "plan", "--planner", "openai"]) == 3
+    assert "PLANNER UNAVAILABLE" in capsys.readouterr().err
+    assert main(["--root", str(repo), "plan", "--planner", "rules"]) == 0

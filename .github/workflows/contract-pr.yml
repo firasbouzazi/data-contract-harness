@@ -20,7 +20,10 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      # Planner model: any OpenAI-compatible API. Defaults to Gemini; override with repo variables.
+      PLANNER_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      PLANNER_BASE_URL: ${{ vars.PLANNER_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai/' }}
+      PLANNER_MODEL: ${{ vars.PLANNER_MODEL || 'gemini-flash-latest' }}
       DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
       DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_TEST_CLIENT_ID }}
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_TEST_CLIENT_SECRET }}
@@ -31,12 +34,28 @@ jobs:
         with:
           ref: ${{ github.head_ref }}
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --extra agent
+      - run: uv sync --extra openai
 
       - name: Validate contracts
         run: uv run harness validate
-      - name: Plan (Claude picks blocks; current locks are reused without a model call)
-        run: uv run harness plan --planner agent
+      - name: Plan (the model picks blocks; current locks are reused without a model call)
+        timeout-minutes: 10
+        run: |
+          if [ -n "$PLANNER_API_KEY" ]; then
+            planner=openai
+          else
+            echo "::warning::GEMINI_API_KEY is not set: planning with catalog defaults, no model"
+            planner=rules
+          fi
+          code=0
+          uv run harness plan --planner "$planner" || code=$?
+          if [ "$code" = 3 ]; then
+            # The model was unavailable (outage, rate limit): plan with catalog defaults so the PR is not blocked.
+            echo "::warning::Planner model unavailable; planned with catalog defaults instead (the lock records planner=rules). To re-plan with the model later, run harness plan --planner openai --force and push the lock."
+            uv run harness plan --planner rules
+          elif [ "$code" != 0 ]; then
+            exit "$code"
+          fi
       - name: Check plans (coverage + consistency)
         run: uv run harness check
       - name: Render Asset Bundle

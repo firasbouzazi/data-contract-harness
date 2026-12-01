@@ -131,7 +131,7 @@ class _ToolExecutor:
 def plan_with_agent(contract: Contract, catalog: Catalog, client: Any = None, model: str = MODEL) -> Plan:
     """Run the agent loop. ``client`` is an ``anthropic.Anthropic`` (injectable for tests)."""
     if client is None:
-        import anthropic  # optional dependency: pip install 'data-contract-harness[agent]'
+        import anthropic  # optional dependency: pip install 'data-contract-harness[claude]'
 
         client = anthropic.Anthropic()
 

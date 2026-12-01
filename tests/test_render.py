@@ -63,7 +63,10 @@ def test_zerobus_creates_bronze_table_before_pipeline(make_contract, catalog):
     resources, tasks = _job_tasks(files, "orders")
     assert list(tasks)[0] == "setup_bronze"
     assert "pipeline" not in tasks  # continuous pipeline runs on its own
-    assert resources["pipelines"]["orders_pipeline"]["continuous"] == "${var.continuous_pipelines}"
+    assert resources["pipelines"]["orders_pipeline"]["continuous"] is True
+    test_target = yaml.safe_load(files["databricks.yml"])["targets"]["test"]
+    assert test_target["resources"]["pipelines"] == {"orders_pipeline": {"continuous": False}}
+    assert "pipelines" not in yaml.safe_load(files["databricks.yml"])["targets"]["prod"].get("resources", {})
     assert "CREATE TABLE IF NOT EXISTS" in files["src/orders/setup.py"]
     assert "cloudFiles" not in files["src/orders/pipeline.py"]
 
@@ -132,13 +135,28 @@ def test_invalid_plan_is_not_rendered(make_contract, catalog):
         render_bundle([Unit(contract, plan)], catalog)
 
 
+PIPELINE_FULL_REFRESH = ["databricks", "bundle", "run", "--restart", "--full-refresh-all", "orders_pipeline"]
+AFTER_TASKS = ["databricks", "bundle", "run", "orders_job", "--only", "governance,post_checks"]
+
+
 @pytest.mark.parametrize(
     ("patch", "commands"),
     [
-        ({}, [["databricks", "bundle", "run", "orders_job"]]),
-        (
-            {"schedule": None, "freshness": "1m"},
-            [["databricks", "bundle", "run", "orders_pipeline"], ["databricks", "bundle", "run", "orders_job"]],
+        pytest.param({}, [PIPELINE_FULL_REFRESH, AFTER_TASKS], id="triggered"),
+        pytest.param({"schedule": None, "freshness": "1m"}, [PIPELINE_FULL_REFRESH, AFTER_TASKS], id="continuous"),
+        pytest.param(
+            {**ZEROBUS, "schedule": None, "freshness": "10s"},
+            [
+                ["databricks", "bundle", "run", "orders_job", "--only", "setup_bronze"],
+                PIPELINE_FULL_REFRESH,
+                AFTER_TASKS,
+            ],
+            id="zerobus-setup-first",
+        ),
+        pytest.param(
+            {**SALESFORCE, "schedule": None, "freshness": "30m"},
+            [["databricks", "bundle", "run", "orders_job", "--only", "ingest"], PIPELINE_FULL_REFRESH, AFTER_TASKS],
+            id="connect-ingest-first",
         ),
     ],
 )

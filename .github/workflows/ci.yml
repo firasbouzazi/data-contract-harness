@@ -30,7 +30,7 @@ jobs:
       - run: uv build
       - name: Install the wheel and create a project like a new user would
         run: |
-          wheel=$(ls dist/*.whl)
+          wheel=$(realpath dist/*.whl)
           cd "$(mktemp -d)"
           uvx --from "$wheel" harness init acme-data
           cd acme-data

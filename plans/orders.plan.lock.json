@@ -1,44 +1,44 @@
 {
   "contract": "orders",
-  "contract_sha256": "02785659d5efd360185f29f8ab26fd8595f5e676ae6393d6aa80987221b08e0f",
+  "contract_sha256": "647800ffd1137a604a8635cfa2bfa4dcd7950b01dead7caa95b902bcc34fa2e2",
   "catalog_sha256": "6b3a72be914cff82322b7c8c0676fc9c1e6fe6e67046c08df278b0e73d9e6b3d",
   "harness_version": "0.1.0",
-  "planner": "rules",
+  "planner": "agent:gemini-3.8-flash",
   "selections": {
     "ingest": {
       "block": "ingest_autoloader",
       "version": 1,
-      "reason": "catalog default (top-ranked feasible block)",
+      "reason": "Source kind is cloud files (JSON) and freshness is 60 seconds, which matches ingest_autoloader.",
       "is_default": true
     },
     "orchestrate": {
-      "block": "orchestrate_triggered_job",
+      "block": "orchestrate_continuous",
       "version": 1,
-      "reason": "catalog default (top-ranked feasible block)",
+      "reason": "Target freshness of 60 seconds requires continuous pipeline execution.",
       "is_default": true
     },
     "post_check": {
       "block": "post_check_unique_current",
       "version": 1,
-      "reason": "catalog default (top-ranked feasible block)",
+      "reason": "Contract requires unique_current validation on order_id for an SCD type 2 target table.",
       "is_default": true
     },
     "privacy": {
       "block": "privacy_masking",
       "version": 1,
-      "reason": "catalog default (top-ranked feasible block)",
+      "reason": "Contract requires keyed_hash masking on customer_email PII column, matching privacy_masking.",
       "is_default": true
     },
     "quality": {
       "block": "quality_expectations",
       "version": 1,
-      "reason": "catalog default (top-ranked feasible block)",
+      "reason": "Contract specifies not_null and allowed value rules, which are enforced via quality_expectations.",
       "is_default": true
     },
     "transform": {
       "block": "transform_auto_cdc_scd2",
       "version": 1,
-      "reason": "catalog default (top-ranked feasible block)",
+      "reason": "Target specifies SCD type 2 and CDC enabled, which matches transform_auto_cdc_scd2.",
       "is_default": true
     }
   },

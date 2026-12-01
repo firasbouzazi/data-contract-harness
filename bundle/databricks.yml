@@ -27,6 +27,10 @@ targets:
       catalog: harness_test
       schedule_pause_status: PAUSED
     resources:
+      # Continuous pipelines run as one triggered update in test, so a test run finishes.
+      pipelines:
+        orders_pipeline:
+          continuous: false
       schemas:
         bronze:
           catalog_name: ${var.catalog}
